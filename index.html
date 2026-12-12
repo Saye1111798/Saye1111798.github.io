@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>🎄 的圣诞树 · 挂个祝福</title>
+<meta name="theme-color" content="#1b0f12" />
+<meta name="description" content="平安夜 20:00 一起拆开的圣诞留言树，来挂一个属于你的祝福吧。" />
+<meta property="og:title" content="🎄 的圣诞树 · 挂个祝福" />
+<meta property="og:description" content="平安夜 20:00 一起拆开，来看看都有谁偷偷为你许了愿。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%84%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body>
+<canvas id="snow" aria-hidden="true"></canvas>
+
+<div class="app">
+  <!-- ── 顶部导航 ── -->
+  <header class="topbar">
+    <button class="chip-back" id="btnMine" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" /></svg>
+      我的树
+    </button>
+
+    <div class="topbar__icons">
+      <button class="icon-btn" id="btnCamera" type="button" aria-label="挂个祝福">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h2.6l1.3-2h8.2l1.3 2H20a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.2" r="3.4"/></svg>
+      </button>
+      <button class="icon-btn" id="btnWall" type="button" aria-label="留言墙">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="3.1"/><path d="M3.4 19c.5-3 2.9-4.7 5.6-4.7S14.1 16 14.6 19"/><circle cx="17" cy="9.6" r="2.5"/><path d="M15.6 14.4c2.3-.3 4.4 1.2 4.9 4.1" /></svg>
+      </button>
+      <button class="icon-btn" id="btnBell" type="button" aria-label="开拆提醒">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a5 5 0 0 1 5 5v3l1.6 3H5.4L7 12V9a5 5 0 0 1 5-5Z"/><path d="M10 18.4a2.1 2.1 0 0 0 4 0"/></svg>
+      </button>
+    </div>
+
+    <div class="topbar__right">
+      <button class="icon-btn icon-btn--flat" id="btnMore" type="button" aria-label="更多">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <button class="owner-orb" id="btnSettings" type="button" aria-label="设置"><span id="ownerOrbEmoji">🎄</span></button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <!-- ── 标题区 ── -->
+    <section class="hero">
+      <h1 class="hero__title"><span class="hero__emoji" id="heroEmoji">🎄</span>的圣诞树</h1>
+      <div class="hero__countdown" id="countdown">
+        <span class="hero__cd-label">平安夜 20:00 拆开</span>
+        <i class="dot-sep"></i>
+        <span class="hero__cd-value">还有 <b id="cdNum">--</b> <em id="cdUnit">天</em></span>
+      </div>
+    </section>
+
+    <!-- ── 圣诞树舞台 ── -->
+    <section class="scene" id="scene">
+      <div class="wall" aria-hidden="true"></div>
+      <div class="wall-glow" aria-hidden="true"></div>
+
+      <!-- 窗户 -->
+      <div class="window" aria-hidden="true">
+        <div class="window__sky">
+          <span class="moon"></span>
+          <span class="star s1"></span><span class="star s2"></span><span class="star s3"></span>
+          <span class="drift"></span>
+        </div>
+        <div class="window__bar window__bar--v"></div>
+        <div class="window__bar window__bar--h"></div>
+        <div class="window__sill"></div>
+        <span class="curtain curtain--l"></span>
+        <span class="curtain curtain--r"></span>
+      </div>
+
+      <!-- 壁炉 + 袜子 -->
+      <div class="hearth" aria-hidden="true">
+        <span class="hearth__glow"></span>
+        <span class="hearth__mantel"></span>
+        <svg class="sock sock--1" viewBox="0 0 40 56"><path d="M8 2h20v30c0 9-6 14-14 14S4 41 4 34c0-4 4-4 6-1 3 4 10 3 10-3V2Z" fill="#d94a3d"/><rect x="6" y="2" width="24" height="9" rx="4" fill="#fdf3e2"/></svg>
+        <svg class="sock sock--2" viewBox="0 0 40 56"><path d="M8 2h20v30c0 9-6 14-14 14S4 41 4 34c0-4 4-4 6-1 3 4 10 3 10-3V2Z" fill="#2f8a6b"/><rect x="6" y="2" width="24" height="9" rx="4" fill="#fdf3e2"/></svg>
+        <svg class="sock sock--3" viewBox="0 0 40 56"><path d="M8 2h20v30c0 9-6 14-14 14S4 41 4 34c0-4 4-4 6-1 3 4 10 3 10-3V2Z" fill="#e8b04a"/><rect x="6" y="2" width="24" height="9" rx="4" fill="#fdf3e2"/></svg>
+        <span class="wreath">
+          <span class="wreath__bow"></span>
+        </span>
+      </div>
+
+      <!-- 松枝灯串 -->
+      <div class="garland" aria-hidden="true">
+        <svg viewBox="0 0 400 60" preserveAspectRatio="none">
+          <path d="M0 10C60 42 130 6 200 26S340 6 400 22" fill="none" stroke="#1e3a2a" stroke-width="7" stroke-linecap="round"/>
+          <path d="M0 4C60 36 130 0 200 20S340 0 400 16" fill="none" stroke="#2c553f" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+        <i class="bulb" style="left:8%"></i><i class="bulb" style="left:24%"></i>
+        <i class="bulb" style="left:41%"></i><i class="bulb" style="left:58%"></i>
+        <i class="bulb" style="left:74%"></i><i class="bulb" style="left:90%"></i>
+      </div>
+
+      <div class="rug" aria-hidden="true"></div>
+
+      <!-- 圣诞树 -->
+      <div class="tree-wrap" id="treeWrap">
+        <svg class="tree-svg" id="treeSvg" viewBox="0 0 400 520" aria-hidden="true"></svg>
+        <div class="ornaments" id="ornaments"></div>
+      </div>
+
+      <button class="tree-plus" id="btnTreePlus" type="button" aria-label="挂一个祝福">+</button>
+
+      <div class="sign" aria-hidden="true">
+        <span class="sign__nail"></span>
+        <div class="sign__top" id="signTitle">🎄 的树</div>
+        <div class="sign__bot" id="signCount">收到 0 个</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ── 底部操作栏 ── -->
+  <footer class="dock">
+    <p class="dock__note" id="dockNote">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2.4"/><path d="M8.4 10V7.6a3.6 3.6 0 0 1 7.2 0V10"/></svg>
+      <span id="dockNoteText">你还没挂，来挂第一个吧</span>
+    </p>
+    <div class="dock__row">
+      <button class="btn btn--ghost" id="btnAdd" type="button">再挂一个</button>
+      <button class="btn btn--primary" id="btnInvite" type="button">喊朋友一起挂</button>
+    </div>
+  </footer>
+</div>
+
+<!-- ══════════ 遮罩 ══════════ -->
+<div class="mask" id="mask" hidden></div>
+
+<!-- ══════════ 挂个祝福 面板 ══════════ -->
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+  <span class="sheet__handle"></span>
+  <header class="sheet__head">
+    <h2 id="sheetTitle">给<span class="inline-emoji" id="sheetOwner">🎄</span>挂个祝福</h2>
+    <button class="round-x" id="sheetClose" type="button" aria-label="关闭">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </header>
+
+  <div class="tabs" id="tabs" role="tablist"></div>
+
+  <div class="picker" id="picker" role="radiogroup" aria-label="选择头像"></div>
+
+  <div class="qcard">
+    <span class="qcard__mark">”</span>
+    <p class="qcard__text" id="questionText">今年你最想偷偷替 TA 实现哪个愿望？</p>
+    <button class="mini-btn" id="btnReq" type="button">换个问题</button>
+  </div>
+
+  <div class="editor">
+    <textarea id="msgText" maxlength="1000" placeholder="想对 TA 说什么" rows="4"></textarea>
+    <div class="editor__tools">
+      <button class="mini-chip" id="btnRandom" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3.4l8 10H20M20 17l-2.2-2.2M20 17l-2.2 2.2M4 17h3.4l3-4.1M14.4 9.1 17.4 7H20M20 7l-2.2-2.2M20 7l-2.2 2.2"/></svg>
+        随机一句
+      </button>
+      <span class="counter"><b id="counter">0</b>/1000</span>
+    </div>
+  </div>
+
+  <div class="sheet__meta">
+    <label class="check">
+      <input type="checkbox" id="onlyMe" />
+      <span class="check__box"><svg viewBox="0 0 24 24"><path d="M5 12.6 9.6 17 19 7.4"/></svg></span>
+      <span class="check__label">只给 <i class="inline-emoji" id="privateEmoji">🎄</i> 看</span>
+    </label>
+    <label class="sign-input">
+      <span>署名：</span>
+      <input id="nameInput" type="text" maxlength="12" placeholder="你的名字" autocomplete="nickname" />
+    </label>
+  </div>
+
+  <button class="btn btn--primary btn--block" id="btnPost" type="button">挂上去</button>
+  <p class="sheet__hint" id="sheetHint">今天还能挂 3 个</p>
+</section>
+
+<!-- ══════════ 留言墙 ══════════ -->
+<section class="modal" id="wallModal" role="dialog" aria-modal="true" aria-labelledby="wallTitle" hidden>
+  <header class="modal__head">
+    <h2 id="wallTitle">留言墙</h2>
+    <button class="round-x" data-close="wallModal" type="button" aria-label="关闭">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </header>
+  <p class="modal__sub" id="wallSub">平安夜 20:00 一起拆开</p>
+  <div class="modal__body" id="wallList"></div>
+</section>
+
+<!-- ══════════ 我的留言 ══════════ -->
+<section class="modal" id="mineModal" role="dialog" aria-modal="true" aria-labelledby="mineTitle" hidden>
+  <header class="modal__head">
+    <h2 id="mineTitle">我的树</h2>
+    <button class="round-x" data-close="mineModal" type="button" aria-label="关闭">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </header>
+  <p class="modal__sub">一个人最多挂 3 个祝福</p>
+  <div class="modal__body" id="mineList"></div>
+</section>
+
+<!-- ══════════ 点击挂饰 ══════════ -->
+<section class="modal modal--peek" id="peekModal" role="dialog" aria-modal="true" aria-labelledby="peekName" hidden>
+  <button class="round-x modal__x-abs" data-close="peekModal" type="button" aria-label="关闭">
+    <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+  <div class="peek" id="peekBody"></div>
+</section>
+
+<!-- ══════════ 设置 ══════════ -->
+<section class="modal" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
+  <header class="modal__head">
+    <h2 id="settingsTitle">设置</h2>
+    <button class="round-x" data-close="settingsModal" type="button" aria-label="关闭">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </header>
+  <p class="modal__sub">留言保存在哪儿 · 树主人可以改</p>
+  <div class="modal__body">
+    <div class="field">
+      <label for="cfgOwner">树主人昵称 / 头像</label>
+      <div class="field__row">
+        <input id="cfgOwner" type="text" maxlength="8" placeholder="撒耶" />
+        <input id="cfgOwnerEmoji" class="field__emoji" type="text" maxlength="4" placeholder="🎄" />
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="cfgReveal">开拆时间</label>
+      <input id="cfgReveal" type="datetime-local" />
+      <p class="field__hint">到点后所有人可见全部留言内容</p>
+    </div>
+
+    <div class="field">
+      <label for="cfgMode">留言保存方式</label>
+      <select id="cfgMode">
+        <option value="local">本机保存（仅这台设备可见）</option>
+        <option value="supabase">Supabase（推荐 · 所有人共享）</option>
+        <option value="github">GitHub 仓库（所有人共享）</option>
+      </select>
+    </div>
+
+    <div class="field cfg-supabase">
+      <label for="cfgSbUrl">Supabase 项目地址</label>
+      <input id="cfgSbUrl" type="url" placeholder="https://xxxx.supabase.co" />
+      <label for="cfgSbKey" class="mt">anon public key</label>
+      <input id="cfgSbKey" type="text" placeholder="eyJhbGciOi..." />
+    </div>
+
+    <div class="field cfg-github">
+      <label for="cfgGhRepo">仓库</label>
+      <input id="cfgGhRepo" type="text" placeholder="yourname/xmas-tree" />
+      <label for="cfgGhPath" class="mt">数据文件</label>
+      <input id="cfgGhPath" type="text" placeholder="data/messages.json" />
+      <label for="cfgGhToken" class="mt">fine-grained token（contents:write）</label>
+      <input id="cfgGhToken" type="password" placeholder="github_pat_..." />
+      <p class="field__hint">前端直连仓库需要 token，注意：token 会存在浏览器里，谨慎用于公开项目。</p>
+    </div>
+
+    <div class="field">
+      <label for="cfgDemo">演示数据</label>
+      <div class="switch-row">
+        <span class="field__hint">关掉后只显示真实留言</span>
+        <label class="switch"><input type="checkbox" id="cfgDemo" /><i></i></label>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>把本机留言写进 index.html</label>
+      <p class="field__hint">导出的 index.html 会在末尾注释里带上所有留言，覆盖仓库里的同名文件重新部署，别人打开就能看到。</p>
+      <button class="mini-btn" id="btnExport" type="button">导出 index.html</button>
+    </div>
+
+    <div class="modal__actions">
+      <button class="btn btn--ghost" id="btnClearMine" type="button">重置本机记录</button>
+      <button class="btn btn--primary" id="btnSaveCfg" type="button">保存设置</button>
+    </div>
+  </div>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="assets/js/config.js"></script>
+<script src="assets/js/store.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>
+
+<!-- XMAS:MESSAGES:BEGIN
+{
+  "version": 1,
+  "updatedAt": "2026-12-12T16:45:00+08:00",
+  "messages": []
+}
+XMAS:MESSAGES:END -->
