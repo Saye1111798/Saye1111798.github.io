@@ -15,6 +15,7 @@
   const LS_CFG = 'xmas-tree:settings:v1';
   const LS_DEV = 'xmas-tree:device:v1';
   const LS_PENDING = 'xmas-tree:pending:v1';
+  const LS_TREE = 'xmas-tree:tree:v1';
 
   /* ── 小工具 ─────────────────────────────── */
   const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -154,7 +155,8 @@
     cfg: null,
     settings: null,
     deviceId: deviceId(),
-    messages: [],
+    messages: [],      // 当前这棵树的留言
+    allMessages: [],   // 全部树（切树 / 统计用）
     online: null,       // null=本机模式  true=云端已连上  false=云端失败
     lastError: '',
 
@@ -164,6 +166,7 @@
       this.cfg = deepMerge(window.XMAS_CONFIG, this.settings);
       this._seed = await this._loadSeed();
       this.messages = merge(this._visible(this._seed), readLS(LS_POSTS, []));
+      this.allMessages = this.messages.slice();
       await this.refresh();
       return this.messages;
     },
@@ -186,6 +189,100 @@
     _visible(list) {
       const demoOn = this.cfg.seedDemo !== false;
       return (list || []).filter((m) => demoOn || !(m && m.demo));
+    },
+
+    /* ══════ 多棵树 ══════
+     * 一棵树最多 maxPeoplePerTree 个人；满了自动排到下一棵。
+     * 树号写在留言 id 前缀里（t1_xxx），不用改数据库表结构。 */
+    _treeCap() {
+      const n = Number((this.cfg && this.cfg.maxPeoplePerTree) || 10);
+      return n > 0 ? n : 10;
+    },
+
+    _treeList() {
+      const cfg = this.cfg || {};
+      const list = Array.isArray(cfg.trees) && cfg.trees.length
+        ? cfg.trees.slice()
+        : [{ id: 't1', name: '撒耶的树' }];
+      /* 只保留 t1..tN 这种 id，按数字排序 */
+      list.sort((a, b) => this._treeNo(a.id) - this._treeNo(b.id));
+      return list;
+    },
+
+    _treeNo(id) {
+      const m = String(id || '').match(/^t(\d+)$/);
+      return m ? Number(m[1]) : 1;
+    },
+
+    treeOf(m) {
+      const m2 = String((m && m.id) || '').match(/^(t\d+)_/);
+      return m2 ? m2[1] : 't1';
+    },
+
+    _inTree(list, key) {
+      return (list || []).filter((m) => this.treeOf(m) === key);
+    },
+
+    /* 当前在看哪棵树（本机记住上次的选择） */
+    treeKey() {
+      let k = readLS(LS_TREE, '');
+      if (typeof k !== 'string' || !/^t\d+$/.test(k)) k = 't1';
+      const list = this._treeList();
+      if (!list.some((t) => t.id === k)) k = list[0].id;
+      return k;
+    },
+
+    setTree(key) {
+      if (!/^t\d+$/.test(String(key || ''))) return false;
+      writeLS(LS_TREE, key);
+      this.messages = this._inTree(this.allMessages, key);
+      return true;
+    },
+
+    treeName(key) {
+      const found = this._treeList().find((t) => t.id === key);
+      return found ? found.name : ('第 ' + this._treeNo(key) + ' 棵树');
+    },
+
+    /* 每棵树的人数 / 留言数 */
+    treesInfo() {
+      const cap = this._treeCap();
+      const map = new Map();
+      const ensure = (key) => {
+        if (!map.has(key)) map.set(key, { id: key, name: this.treeName(key), people: new Set(), count: 0 });
+        return map.get(key);
+      };
+      this._treeList().forEach((t) => ensure(t.id));
+      (this.allMessages || []).forEach((m) => {
+        const info = ensure(this.treeOf(m));
+        info.count += 1;
+        info.people.add(m.device || m.name || m.id);
+      });
+      return Array.from(map.values())
+        .sort((a, b) => this._treeNo(a.id) - this._treeNo(b.id))
+        .map((i) => ({
+          id: i.id,
+          name: i.name,
+          count: i.count,
+          people: i.people.size,
+          full: i.people.size >= cap && !i.people.has(this.deviceId),
+          mine: i.people.has(this.deviceId)
+        }));
+    },
+
+    /* 写留言时用哪棵树：优先当前树，满了就顺延到下一个还有空位的 */
+    treeForWrite() {
+      const cap = this._treeCap();
+      const infos = this.treesInfo();
+      const cur = this.treeKey();
+      const curInfo = infos.find((i) => i.id === cur);
+      if (curInfo && !curInfo.full) return { id: cur, moved: false };
+      for (const info of infos) {
+        if (!info.full) return { id: info.id, moved: true };
+      }
+      /* 全都满了：开新的一棵 */
+      const next = 't' + (this._treeNo(infos.length ? infos[infos.length - 1].id : 't0') + 1);
+      return { id: next, moved: true, created: true };
     },
 
     /* ── 拉云端 ─────────────────────────── */
@@ -216,7 +313,9 @@
       }
 
       const local = readLS(LS_POSTS, []);
-      this.messages = merge(this._visible(this._seed), this._visible(remote), local);
+      const merged = merge(this._visible(this._seed), this._visible(remote), local);
+      this.allMessages = merged;
+      this.messages = this._inTree(merged, this.treeKey());
 
       /* 上次没写进云端的，顺手补一次 */
       if (this.online) this._flushPending();
@@ -254,8 +353,9 @@
       const text = clampText(payload && payload.text, this.cfg.maxLen);
       if (!text) return Promise.resolve({ ok: false, error: '先写点什么再挂上去吧' });
 
+      const target = this.treeForWrite();
       const msg = normalize({
-        id: uid(),
+        id: target.id + '_' + uid(),
         name: payload.name,
         avatar: payload.avatar,
         text: text,
@@ -269,8 +369,14 @@
       posts.push(msg);
       writeLS(LS_POSTS, posts);
 
-      this.messages = merge(this._visible(this._seed), posts);
-      return this._pushRemote(msg).then(() => ({ ok: true, message: msg }));
+      const merged = merge(this._visible(this._seed), posts);
+      this.allMessages = merged;
+      this.messages = this._inTree(merged, this.treeKey());
+      return this._pushRemote(msg).then(() => ({
+        ok: true,
+        message: msg,
+        tree: target          // 让界面知道有没有换树
+      }));
     },
 
     /* 云端写入失败就排队，等下次 refresh 重试 */
