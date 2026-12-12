@@ -357,7 +357,9 @@
     const cfg = Store.cfg;
     const owner = cfg.owner || {};
     /* 名字被旧存档写空时回退到默认，别显示成「🎄 的树」 */
-    const name = (owner.name || '').trim() || ((window.XMAS_CONFIG.owner || {}).name) || '圣诞树';
+    const ownerName = (owner.name || '').trim() || ((window.XMAS_CONFIG.owner || {}).name) || '撒耶';
+    const treeKey = Store.treeKey();
+    const name = treeKey === 't1' ? ownerName : Store.treeName(treeKey).replace(/的树$/, '');
     const emoji = owner.emoji || '🎄';
 
     $('#heroEmoji').textContent = emoji;
@@ -367,6 +369,56 @@
     $('#signTitle').textContent = emoji + ' ' + name + '的树';
     $('#signCount').textContent = '收到 ' + Store.count() + ' 个';
     document.title = emoji + ' ' + name + '的圣诞树 · 挂个祝福';
+  }
+
+  /* 右下角切换按钮：显示「当前/总数」 */
+  function renderTreeSwitch() {
+    const btn = $('#btnTreeSwitch');
+    const txt = $('#treeSwitchTxt');
+    if (!btn || !txt) return;
+    const infos = Store.treesInfo();
+    const cur = Store.treeKey();
+    const idx = Math.max(0, infos.findIndex((i) => i.id === cur));
+    txt.textContent = (idx + 1) + '/' + infos.length;
+    btn.classList.toggle('is-full', !!(infos[idx] && infos[idx].full));
+  }
+
+  /* 选树面板 */
+  function renderTreeList() {
+    const box = $('#treeList');
+    if (!box) return;
+    const infos = Store.treesInfo();
+    const cur = Store.treeKey();
+    const cap = Store._treeCap();
+    box.innerHTML = '';
+    infos.forEach((info) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tree-item' + (info.id === cur ? ' is-current' : '');
+      b.dataset.tree = info.id;
+      const emoji = info.id === cur ? '🎄' : '🌲';
+      const badge = info.full ? '已满' : (info.mine ? '有我' : '可进');
+      const badgeCls = info.full ? 'is-full' : (info.mine ? 'is-mine' : '');
+      b.innerHTML =
+        '<span class="tree-item__emoji">' + emoji + '</span>' +
+        '<span class="tree-item__main">' +
+          '<span class="tree-item__name">' + info.name + '</span>' +
+          '<span class="tree-item__meta">' + info.people + '/' + cap + ' 人 · ' + info.count + ' 条祝福</span>' +
+        '</span>' +
+        '<span class="tree-item__badge ' + badgeCls + '">' + badge + '</span>';
+      b.addEventListener('click', () => {
+        Store.setTree(info.id);
+        closeModal('treesSheet');
+        renderAll();
+        toast('已切到「' + info.name + '」');
+      });
+      box.appendChild(b);
+    });
+  }
+
+  function openTrees() {
+    renderTreeList();
+    openModal('treesSheet');
   }
 
   function renderCountdown() {
@@ -414,6 +466,7 @@
     renderCountdown();
     renderDock();
     renderOrnaments();
+    renderTreeSwitch();
   }
 
   /* ══════════════ 遮罩与弹层 ══════════════ */
@@ -643,10 +696,21 @@
     saveMe({ name: name, avatar: state.avatar });
     closeSheet();
     renderAll();
+    const moved = res.tree && res.tree.moved && res.tree.id !== Store.treeKey();
+    if (moved) {
+      /* 当前这棵树满了：自动落到下一棵，并把视角切过去 */
+      Store.setTree(res.tree.id);
+      renderAll();
+    }
+
     setTimeout(() => {
-      toast(Store.cfg.storage.mode === 'local'
-        ? '挂好啦！想让大家看到：设置里导出 index.html 覆盖部署 🎄'
-        : '挂好啦！已经同步到云端 🎄', 3200);
+      if (moved) {
+        toast('这棵树满 10 人啦，已经帮你挂到「' + Store.treeName(res.tree.id) + '」🎄', 3600);
+      } else {
+        toast(Store.cfg.storage.mode === 'local'
+          ? '挂好啦！想让大家看到：设置里导出 index.html 覆盖部署 🎄'
+          : '挂好啦！已经同步到云端 🎄', 3200);
+      }
     }, 260);
     if (Store.lastError) setTimeout(() => toast(Store.lastError, 3200), 3000);
   }
@@ -1014,6 +1078,8 @@
       document.body.dataset.mode = $('#cfgMode').value;
     });
     $('#btnSaveCfg').addEventListener('click', saveSettings);
+    const treeBtn = $('#btnTreeSwitch');
+    if (treeBtn) treeBtn.addEventListener('click', openTrees);
     const unlockBtn = $('#btnUnlock');
     if (unlockBtn) unlockBtn.addEventListener('click', tryUnlock);
     const passEl = $('#adminPass');
