@@ -9,6 +9,10 @@ window.XMAS_CONFIG = {
   /* 开拆时间：到点后所有人可见全部留言内容 */
   revealAt: '2026-12-24T20:00:00+08:00',
 
+  /* false = 不用等 20:00，打开就能看到全部留言内容（默认）
+     true  = 到 revealAt 才解锁，之前只看得到头像和名字 */
+  lockUntilReveal: false,
+
   /* 一个人最多挂几个 */
   maxPerPerson: 3,
 
@@ -16,7 +20,7 @@ window.XMAS_CONFIG = {
   maxLen: 1000,
 
   /* 演示数据：关掉后只显示真实留言 */
-  seedDemo: true,
+  seedDemo: false,
 
   /* 分享出去的地址，留空则用当前地址 */
   shareUrl: '',
@@ -43,17 +47,22 @@ window.XMAS_CONFIG = {
    * 建好后把 Project URL 和 anon public key 填到下面（或页面右上角「…」里填）
    * ──────────────────────────────────────────── */
   storage: {
-    mode: 'local',
+    /* 想让「所有人既能留言又能看到」，就用 github 模式：
+       把仓库名和 token 填好，推到 GitHub Pages 即可。
+       没填 token 也能读（页面会直接读仓库里的 messages.json），只是别人写不进去。 */
+    mode: 'github',
+
     supabase: {
       url: '',            // https://xxxx.supabase.co
       key: '',            // anon public key
       table: 'messages'
     },
+
     github: {
-      repo: '',           // yourname/xmas-tree
+      repo: 'Saye1111798/Saye1111798.github.io',   // ← 你的仓库（用户主页仓库）
       path: 'data/messages.json',
-      branch: 'main',
-      token: ''           // fine-grained token，contents: write
+      branch: 'main',                   // ← 仓库默认分支是 master 就改成 master
+      token: ''                         // ← 把 github_pat_ 开头的一整串粘到这里
     }
   }
 };
