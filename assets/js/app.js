@@ -377,7 +377,7 @@
 
     /* 默认不锁：打开就能看到全部内容 */
     if (Store.cfg.lockUntilReveal === false) {
-      labelEl.textContent = label || '圣诞快乐';
+      labelEl.textContent = '圣诞快乐';
       valEl.innerHTML = '祝福已全部可见 <b>✨</b>';
       return;
     }
