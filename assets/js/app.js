@@ -369,10 +369,19 @@
   }
 
   function renderCountdown() {
+    const valEl = $('.hero__cd-value');
+    const labelEl = $('.hero__cd-label');
     const t = Store.timeLeft();
     const label = Store.revealLabel();
-    const valEl = $('.hero__cd-value');
-    $('.hero__cd-label').textContent = label + ' 拆开';
+
+    /* 默认不锁：打开就能看到全部内容 */
+    if (Store.cfg.lockUntilReveal === false) {
+      labelEl.textContent = label || '圣诞快乐';
+      valEl.innerHTML = '祝福已全部可见 <b>✨</b>';
+      return;
+    }
+
+    labelEl.textContent = label + ' 拆开';
     if (t.done) {
       valEl.innerHTML = '已经拆开啦 <b>✨</b>';
     } else if (t.days > 0) {
@@ -388,9 +397,11 @@
     const used = Store.used();
     const left = Store.remaining();
     const label = Store.revealLabel();
+    const unlocked = Store.cfg.lockUntilReveal === false || Store.isRevealed();
     let text;
     if (used === 0) text = '你还没挂，来挂第一个吧';
     else if (left === 0) text = '你挂了 ' + used + ' 个，已经挂满啦';
+    else if (unlocked) text = '你挂了 ' + used + ' 个，点树上的头像就能看到';
     else text = '你挂了 ' + used + ' 个，' + label + ' 拆开时就能看到';
     $('#dockNoteText').textContent = text;
     $('#btnAdd').textContent = left === 0 ? '去留言墙看看' : (used === 0 ? '挂一个祝福' : '再挂一个');
@@ -633,8 +644,8 @@
     renderAll();
     setTimeout(() => {
       toast(Store.cfg.storage.mode === 'local'
-        ? '挂好啦！留言先存在这台设备上 🎄'
-        : '挂好啦！平安夜 20:00 一起拆开 🎄', 2600);
+        ? '挂好啦！想让大家看到：设置里导出 index.html 覆盖部署 🎄'
+        : '挂好啦！已经同步到云端 🎄', 3200);
     }, 260);
     if (Store.lastError) setTimeout(() => toast(Store.lastError, 3200), 3000);
   }
@@ -671,9 +682,12 @@
   function openWall() {
     const all = Store.all().slice().sort((a, b) => new Date(b.at) - new Date(a.at));
     const revealed = Store.isRevealed();
-    $('#wallSub').textContent = revealed
-      ? '一共 ' + all.length + ' 个祝福，已经全部拆开 ✨'
-      : '一共 ' + all.length + ' 个祝福 · ' + Store.revealLabel() + ' 一起拆开';
+    const localOnly = Store.cfg.storage.mode === 'local';
+    $('#wallSub').textContent = localOnly
+      ? '本机模式 · 这些留言只存在这台设备上，想让所有人看到请在设置里接云端'
+      : (revealed
+        ? '一共 ' + all.length + ' 个祝福，已经全部拆开 ✨'
+        : '一共 ' + all.length + ' 个祝福 · ' + Store.revealLabel() + ' 一起拆开');
 
     if (!all.length) {
       $('#wallList').innerHTML = '<div class="empty"><span class="empty__big">🎄</span>树上还空空的<br>来挂第一个祝福吧</div>';
@@ -794,6 +808,60 @@
     toast(Store.online === false ? '云端没连上，留言先存在本机' : '同步完成');
   }
 
+  /* ══════════════ 写回 index.html ══════════════ */
+  /* JSON 塞进 HTML 注释里，转义掉会破坏注释的字符 */
+  function serializeEmbed(doc) {
+    return JSON.stringify(doc, null, 2)
+      .replace(/</g, '\\u003c')
+      .replace(/>/g, '\\u003e')
+      .replace(/--/g, '\\u002d-');
+  }
+
+  function buildIndexHtml() {
+    const doc = Store.exportDoc();
+    const payload = 'XMAS:MESSAGES:BEGIN\n' + serializeEmbed(doc) + '\nXMAS:MESSAGES:END';
+
+    const clone = document.documentElement.cloneNode(true);
+
+    /* 把运行时状态清掉，导出的文件才是干净的初始态 */
+    ['mask', 'sheet', 'wallModal', 'mineModal', 'peekModal', 'settingsModal', 'toast'].forEach((id) => {
+      const el = clone.querySelector('#' + id);
+      if (!el) return;
+      el.setAttribute('hidden', '');
+      el.classList.remove('is-on');
+    });
+    ['ornaments', 'wallList', 'mineList', 'peekBody'].forEach((id) => {
+      const el = clone.querySelector('#' + id);
+      if (el) el.innerHTML = '';
+    });
+    if (clone.querySelector('body')) clone.querySelector('body').removeAttribute('style');
+
+    /* 替换（或补上）末尾的注释块；注释可能被解析到 </html> 外面，所以按字符串处理 */
+    let html = clone.outerHTML;
+    const block = '<!-- ' + payload + ' -->';
+    if (html.indexOf('XMAS:MESSAGES:BEGIN') >= 0) {
+      html = html.replace(/<!--\s*XMAS:MESSAGES:BEGIN[\s\S]*?XMAS:MESSAGES:END\s*-->/, block);
+    } else {
+      html = html.replace(/<\/html>\s*$/i, block + '\n</html>');
+    }
+    return '<!DOCTYPE html>\n' + html + '\n';
+  }
+
+  function exportMessages() {
+    const doc = Store.exportDoc();
+    const html = buildIndexHtml();
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'index.html';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast('已导出 index.html（' + doc.messages.length + ' 条留言在文件末尾注释里），覆盖仓库同名文件后重新部署', 3600);
+  }
+
   /* ══════════════ 分享 ══════════════ */
   async function invite() {
     const cfg = Store.cfg;
@@ -884,6 +952,7 @@
       document.body.dataset.mode = $('#cfgMode').value;
     });
     $('#btnSaveCfg').addEventListener('click', saveSettings);
+    $('#btnExport').addEventListener('click', exportMessages);
     $('#btnClearMine').addEventListener('click', () => {
       if (!confirm('清空这台设备上的留言记录？（不会删除云端数据）')) return;
       Store.resetMine();
@@ -920,6 +989,19 @@
     if (me.avatar) state.avatar = me.avatar;
 
     setInterval(renderCountdown, 30000);
+
+    /* 回到页面时把云端的留言补拉一次，免得一直看旧数据 */
+    let lastRefresh = Date.now();
+    const softRefresh = async () => {
+      if (document.hidden) return;
+      if (Date.now() - lastRefresh < 20000) return;
+      lastRefresh = Date.now();
+      if (Store.cfg.storage.mode === 'local') return;
+      await Store.refreshIfOnline();
+      renderAll();
+    };
+    document.addEventListener('visibilitychange', softRefresh);
+    window.addEventListener('focus', softRefresh);
 
     if (Store.lastError) {
       setTimeout(() => toast(Store.lastError, 4000), 1200);
