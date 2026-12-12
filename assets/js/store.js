@@ -335,6 +335,8 @@
         try { localStorage.removeItem(LS_CFG); } catch (e) { /* 忽略 */ }
         return {};
       }
+      /* 树主人只有管理员能覆盖；普通访客的旧存档不能改别人的树名 */
+      if (!saved.__admin) delete saved.owner;
       return saved;
     },
 
