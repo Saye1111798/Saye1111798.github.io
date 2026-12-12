@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>🎄 的圣诞树 · 挂个祝福</title>
+<title>🎄 撒耶的圣诞树 · 挂个祝福</title>
 <meta name="theme-color" content="#1b0f12" />
 <meta name="description" content="平安夜 20:00 一起拆开的圣诞留言树，来挂一个属于你的祝福吧。" />
-<meta property="og:title" content="🎄 的圣诞树 · 挂个祝福" />
+<meta property="og:title" content="🎄 撒耶的圣诞树 · 挂个祝福" />
 <meta property="og:description" content="平安夜 20:00 一起拆开，来看看都有谁偷偷为你许了愿。" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%84%3C/text%3E%3C/svg%3E" />
-<link rel="stylesheet" href="assets/css/style.css?v=4" />
+<link rel="stylesheet" href="assets/css/style.css?v=6" />
 </head>
 <body>
 <canvas id="snow" aria-hidden="true"></canvas>
@@ -219,10 +219,17 @@
   <p class="modal__sub">留言保存在哪儿 · 树主人可以改</p>
   <div class="modal__body">
     <div class="field">
-      <label for="cfgOwner">树主人昵称 / 头像</label>
+      <label for="cfgOwner">树主人昵称 / 头像 <span class="owner-lock" id="ownerLockTag">🔒 仅管理员可改</span></label>
       <div class="field__row">
-        <input id="cfgOwner" type="text" maxlength="8" placeholder="撒耶" />
-        <input id="cfgOwnerEmoji" class="field__emoji" type="text" maxlength="4" placeholder="🎄" />
+        <input id="cfgOwner" type="text" maxlength="8" placeholder="撒耶" disabled />
+        <input id="cfgOwnerEmoji" class="field__emoji" type="text" maxlength="4" placeholder="🎄" disabled />
+      </div>
+      <div class="owner-login" id="ownerLogin">
+        <div class="field__row">
+          <input id="adminPass" type="password" placeholder="管理员密码" autocomplete="current-password" />
+          <button class="btn btn--ghost" id="btnUnlock" type="button">解锁</button>
+        </div>
+        <p class="field__hint" id="ownerLockHint">树主人名字由管理员设置，其他人不能改。</p>
       </div>
     </div>
 
@@ -281,9 +288,9 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="assets/js/config.js?v=4"></script>
-<script src="assets/js/store.js?v=4"></script>
-<script src="assets/js/app.js?v=4"></script>
+<script src="assets/js/config.js?v=6"></script>
+<script src="assets/js/store.js?v=6"></script>
+<script src="assets/js/app.js?v=6"></script>
 </body>
 </html>
 
