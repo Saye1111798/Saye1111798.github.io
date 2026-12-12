@@ -160,7 +160,7 @@
 
     /* ── 启动 ───────────────────────────── */
     async init() {
-      this.settings = readLS(LS_CFG, {});
+      this.settings = this._loadSettings();
       this.cfg = deepMerge(window.XMAS_CONFIG, this.settings);
       this._seed = await this._loadSeed();
       this.messages = merge(this._visible(this._seed), readLS(LS_POSTS, []));
@@ -325,8 +325,22 @@
     },
 
     /* ── 设置 / 重置 ───────────────────── */
+
+    /* 读本机设置；版本对不上就整块作废（旧存档会盖住新配置，导致别人看不到云端留言） */
+    _loadSettings() {
+      const cfgVer = window.XMAS_CONFIG && window.XMAS_CONFIG.version;
+      const saved = readLS(LS_CFG, null);
+      if (!saved || typeof saved !== 'object') return {};
+      if (saved.__ver !== cfgVer) {
+        try { localStorage.removeItem(LS_CFG); } catch (e) { /* 忽略 */ }
+        return {};
+      }
+      return saved;
+    },
+
     saveSettings(patch) {
       this.settings = deepMerge(this.settings || {}, patch);
+      this.settings.__ver = window.XMAS_CONFIG && window.XMAS_CONFIG.version;
       writeLS(LS_CFG, this.settings);
       this.cfg = deepMerge(window.XMAS_CONFIG, this.settings);
     },
