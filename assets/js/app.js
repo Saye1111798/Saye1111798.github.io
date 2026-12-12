@@ -356,16 +356,17 @@
   function renderShell() {
     const cfg = Store.cfg;
     const owner = cfg.owner || {};
-    const name = owner.name || '';
+    /* 名字被旧存档写空时回退到默认，别显示成「🎄 的树」 */
+    const name = (owner.name || '').trim() || '小鹿';
     const emoji = owner.emoji || '🎄';
 
     $('#heroEmoji').textContent = emoji;
     $('#ownerOrbEmoji').textContent = emoji;
     $('#sheetOwner').textContent = emoji;
     $('#privateEmoji').textContent = emoji;
-    $('#signTitle').textContent = emoji + ' ' + (name ? name + '的树' : '的树');
+    $('#signTitle').textContent = emoji + ' ' + name + '的树';
     $('#signCount').textContent = '收到 ' + Store.count() + ' 个';
-    document.title = emoji + ' ' + (name ? name + '的圣诞树' : '的圣诞树') + ' · 挂个祝福';
+    document.title = emoji + ' ' + name + '的圣诞树 · 挂个祝福';
   }
 
   function renderCountdown() {
@@ -866,7 +867,7 @@
   async function invite() {
     const cfg = Store.cfg;
     const url = cfg.shareUrl || location.href.split('#')[0];
-    const title = (cfg.owner && cfg.owner.name ? cfg.owner.name : '') + ' 的圣诞树';
+    const title = ((cfg.owner && cfg.owner.name) || '小鹿') + ' 的圣诞树';
     const text = '平安夜 20:00 一起拆开，来我的圣诞树上挂个祝福吧 🎄';
     if (navigator.share) {
       try {
