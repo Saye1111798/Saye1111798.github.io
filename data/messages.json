@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-11T22:10:00+08:00",
+  "messages": [
+    {
+      "id": "demo_01",
+      "name": "自留",
+      "avatar": {
+        "kind": "preset",
+        "id": "santa"
+      },
+      "text": "今年份的祝福我先挂为敬，愿我们都别再熬夜到三点。",
+      "question": "今年你最想偷偷替 TA 实现哪个愿望？",
+      "private": false,
+      "at": "2026-12-09T10:12:00+08:00",
+      "device": "demo-1",
+      "demo": true
+    }
+
+  ]
+}
