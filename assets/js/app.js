@@ -749,6 +749,60 @@
     openModal('mineModal');
   }
 
+  /* ══════════════ 管理员门 ══════════════
+   * 只有解锁后才能在设置里改树主人；普通访客的名字输入框是禁用的。
+   * 密码只存 sha256 哈希，前端永远拿不到明文。 */
+  const LS_ADMIN = 'xmas-tree:admin:v1';
+
+  const isAdmin = () => {
+    try { return localStorage.getItem(LS_ADMIN) === '1'; } catch (e) { return false; }
+  };
+  const setAdmin = (on) => {
+    try { on ? localStorage.setItem(LS_ADMIN, '1') : localStorage.removeItem(LS_ADMIN); } catch (e) { /* 忽略 */ }
+  };
+
+  async function sha256Hex(text) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function renderAdminState() {
+    const on = isAdmin();
+    const nameEl = $('#cfgOwner');
+    const emojiEl = $('#cfgOwnerEmoji');
+    if (!nameEl || !emojiEl) return;
+    nameEl.disabled = !on;
+    emojiEl.disabled = !on;
+    const login = $('#ownerLogin');
+    if (login) login.hidden = on;
+    const tag = $('#ownerLockTag');
+    if (tag) tag.textContent = on ? '🔓 已解锁' : '🔒 仅管理员可改';
+  }
+
+  async function tryUnlock() {
+    const cfg = Store.cfg.admin || {};
+    const pass = ($('#adminPass') && $('#adminPass').value) || '';
+    if (!pass) { toast('先输入管理员密码'); return; }
+    let hash = '';
+    try {
+      hash = await sha256Hex(String(cfg.user || '') + ':' + pass);
+    } catch (e) {
+      toast('当前环境不支持校验（需要 https）');
+      return;
+    }
+    if (hash !== cfg.hash) {
+      toast('密码不对');
+      if ($('#adminPass')) $('#adminPass').value = '';
+      return;
+    }
+    setAdmin(true);
+    if ($('#adminPass')) $('#adminPass').value = '';
+    Store.settings = Object.assign({}, Store.settings || {}, { __admin: true });
+    Store.saveSettings({});          // 重新落盘，带上 __admin 标记
+    renderAdminState();
+    toast('已解锁，可以改树主人了');
+  }
+
   /* ══════════════ 设置 ══════════════ */
   function openSettings() {
     const cfg = Store.cfg;
@@ -774,16 +828,15 @@
     $('#cfgGhToken').value = gh.token || '';
     $('#cfgDemo').checked = cfg.seedDemo !== false;
 
+    renderAdminState();
+
     openModal('settingsModal');
   }
 
   async function saveSettings() {
     const revealVal = $('#cfgReveal').value;
+    const unlocked = isAdmin();
     const patch = {
-      owner: {
-        name: $('#cfgOwner').value.trim() || ((window.XMAS_CONFIG.owner || {}).name) || '圣诞树',
-        emoji: $('#cfgOwnerEmoji').value.trim() || '🎄'
-      },
       storage: {
         mode: $('#cfgMode').value,
         supabase: {
@@ -799,6 +852,14 @@
       seedDemo: $('#cfgDemo').checked
     };
     if (revealVal) patch.revealAt = new Date(revealVal).toISOString();
+
+    /* 只有管理员能改树主人；没解锁时连字段都不提交 */
+    if (unlocked) {
+      patch.owner = {
+        name: $('#cfgOwner').value.trim() || ((window.XMAS_CONFIG.owner || {}).name) || '撒耶',
+        emoji: $('#cfgOwnerEmoji').value.trim() || '🎄'
+      };
+    }
 
     Store.saveSettings(patch);
     closeModal('settingsModal');
@@ -953,6 +1014,10 @@
       document.body.dataset.mode = $('#cfgMode').value;
     });
     $('#btnSaveCfg').addEventListener('click', saveSettings);
+    const unlockBtn = $('#btnUnlock');
+    if (unlockBtn) unlockBtn.addEventListener('click', tryUnlock);
+    const passEl = $('#adminPass');
+    if (passEl) passEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tryUnlock(); } });
     $('#btnExport').addEventListener('click', exportMessages);
     $('#btnClearMine').addEventListener('click', () => {
       if (!confirm('清空这台设备上的留言记录？（不会删除云端数据）')) return;
