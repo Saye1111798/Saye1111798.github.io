@@ -50,11 +50,11 @@ window.XMAS_CONFIG = {
     /* 想让「所有人既能留言又能看到」，就用 github 模式：
        把仓库名和 token 填好，推到 GitHub Pages 即可。
        没填 token 也能读（页面会直接读仓库里的 messages.json），只是别人写不进去。 */
-    mode: 'github',
+    mode: 'supabase',
 
     supabase: {
-      url: '',            // https://xxxx.supabase.co
-      key: '',            // anon public key
+      url: 'https://sakdqzrvhcobizyyilbi.supabase.co',            // https://xxxx.supabase.co
+      key: 'sb_publishable_OZpRFlYn2o-wepxgNfuoiw_ebC00AsH',            // anon public key
       table: 'messages'
     },
 
