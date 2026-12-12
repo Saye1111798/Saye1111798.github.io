@@ -1,19 +1,26 @@
 /* =========================================================
  * 圣诞留言树 · 数据层
- * 三种保存方式：local / supabase / github
- * 每个设备在本机永远有一份副本，云端失败也不会丢留言
+ *
+ * 三种保存方式：
+ *   local    本机 localStorage（默认，零配置）
+ *   supabase 云端，所有人可读可写
+ *   github   写回仓库 data/messages.json
+ *
+ * 规则：本机永远先落盘，云端只是「同步」；同一个 id 以本机为准。
  * =======================================================*/
 (function () {
   'use strict';
 
   const LS_POSTS = 'xmas-tree:posts:v1';
-  const LS_CFG   = 'xmas-tree:settings:v1';
-  const LS_DEV   = 'xmas-tree:device:v1';
+  const LS_CFG = 'xmas-tree:settings:v1';
+  const LS_DEV = 'xmas-tree:device:v1';
+  const LS_PENDING = 'xmas-tree:pending:v1';
 
+  /* ── 小工具 ─────────────────────────────── */
   const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
   function deepMerge(base, patch) {
-    const out = Array.isArray(base) ? base.slice() : Object.assign({}, base);
+    const out = isObj(base) ? Object.assign({}, base) : {};
     if (!isObj(patch)) return out;
     Object.keys(patch).forEach((k) => {
       const v = patch[k];
@@ -25,61 +32,166 @@
   function readLS(key, fallback) {
     try {
       const raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : fallback;
-    } catch (e) { return fallback; }
+      if (!raw) return fallback;
+      const val = JSON.parse(raw);
+      return val == null ? fallback : val;
+    } catch (e) {
+      return fallback;
+    }
   }
+
   function writeLS(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* 空间满了就算了 */ }
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch (e) {
+      return false;   // 配额满了也不炸页面
+    }
   }
 
   function uid() {
-    const rnd = (n) => Math.random().toString(36).slice(2, 2 + n);
-    return 'm_' + Date.now().toString(36) + rnd(5);
+    return 'm_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   }
 
   function deviceId() {
-    let d = readLS(LS_DEV, null);
-    if (!d) {
+    let d = readLS(LS_DEV, '');
+    if (typeof d !== 'string' || !d) {
       d = 'dev_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
       writeLS(LS_DEV, d);
     }
     return d;
   }
 
+  const clampText = (s, max) => String(s == null ? '' : s).replace(/\s+$/g, '').slice(0, max);
+
+  /* 统一成同一套字段，脏数据直接丢掉 */
+  function normalize(raw) {
+    if (!raw || typeof raw !== 'object' || !raw.id) return null;
+    const at = new Date(raw.at || Date.now());
+    return {
+      id: String(raw.id),
+      name: (String(raw.name || '').trim() || '匿名').slice(0, 12),
+      avatar: isObj(raw.avatar) ? raw.avatar : { kind: 'preset', id: 'santa' },
+      text: String(raw.text || ''),
+      question: String(raw.question || ''),
+      private: !!raw.private,
+      at: isNaN(at) ? new Date().toISOString() : at.toISOString(),
+      device: String(raw.device || ''),
+      demo: !!raw.demo
+    };
+  }
+
+  /* 后进来的覆盖前面的（本机放最后 = 本机优先） */
+  function merge(...groups) {
+    const map = new Map();
+    groups.forEach((list) => {
+      (list || []).forEach((item) => {
+        const m = normalize(item);
+        if (m) map.set(m.id, Object.assign(map.get(m.id) || {}, m));
+      });
+    });
+    return Array.from(map.values())
+      .sort((a, b) => new Date(a.at) - new Date(b.at));
+  }
+
+  function decodeB64(str) {
+    const clean = String(str || '').replace(/\n/g, '');
+    try {
+      return decodeURIComponent(Array.prototype.map.call(atob(clean), (ch) =>
+        '%' + ('00' + ch.charCodeAt(0).toString(16)).slice(-2)).join(''));
+    } catch (e) {
+      try { return atob(clean); } catch (e2) { return ''; }
+    }
+  }
+
+  function encodeB64(str) {
+    return btoa(unescape(encodeURIComponent(str)));
+  }
+
+  /* ── 读 index.html 末尾那段注释 ─────────────────
+   * <!-- XMAS:MESSAGES:BEGIN
+   * { "messages": [...] }
+   * XMAS:MESSAGES:END -->
+   * 页面打开时直接读自己这份文件，所以谁拿到同一个 index.html 谁就能看到同样的留言。
+   * ──────────────────────────────────────────── */
+  function findEmbeddedComment() {
+    if (typeof document === 'undefined') return null;
+    try {
+      /* 根节点用 document，注释有可能被解析到 </html> 外面 */
+      const walker = document.createTreeWalker(document, 128 /* SHOW_COMMENT */, null);
+      let node;
+      while ((node = walker.nextNode())) {
+        const v = node.nodeValue || '';
+        if (v.indexOf('XMAS:MESSAGES:BEGIN') >= 0) return v;
+      }
+    } catch (e) { /* 某些环境没有 TreeWalker */ }
+    const html = String((document.documentElement && document.documentElement.innerHTML) || '');
+    const m = html.match(/XMAS:MESSAGES:BEGIN([\s\S]*?)XMAS:MESSAGES:END/);
+    return m ? 'XMAS:MESSAGES:BEGIN' + m[1] + 'XMAS:MESSAGES:END' : null;
+  }
+
+  const EMBED_BEGIN = 'XMAS:MESSAGES:BEGIN';
+  const EMBED_END = 'XMAS:MESSAGES:END';
+
+  function parseEmbedded(text) {
+    if (!text) return null;
+    const a = text.indexOf(EMBED_BEGIN);
+    const b = text.indexOf(EMBED_END);
+    const start = a >= 0 ? a + EMBED_BEGIN.length : 0;
+    const body = text.slice(start, b >= 0 ? b : text.length).trim();
+    if (!body) return null;
+    try {
+      const json = JSON.parse(body);
+      const list = Array.isArray(json) ? json : json.messages;
+      return Array.isArray(list) ? list : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /* ═══════════════════════════════════════ */
   const Store = {
     cfg: null,
     settings: null,
     deviceId: deviceId(),
     messages: [],
-    online: null,
+    online: null,       // null=本机模式  true=云端已连上  false=云端失败
     lastError: '',
 
     /* ── 启动 ───────────────────────────── */
     async init() {
       this.settings = readLS(LS_CFG, {});
       this.cfg = deepMerge(window.XMAS_CONFIG, this.settings);
-
-      const local = readLS(LS_POSTS, []);
-      let seed = [];
-      try {
-        const res = await fetch('data/messages.json?_=' + Date.now(), { cache: 'no-store' });
-        if (res.ok) {
-          const json = await res.json();
-          seed = Array.isArray(json) ? json : (json.messages || []);
-        }
-      } catch (e) { /* 没有种子文件也能跑 */ }
-
-      this.messages = this._merge(seed, local, []);
-      this._seed = seed;
+      this._seed = await this._loadSeed();
+      this.messages = merge(this._visible(this._seed), readLS(LS_POSTS, []));
       await this.refresh();
       return this.messages;
     },
 
-    /* ── 重新拉取云端 ───────────────────── */
+    /* index.html 末尾注释优先；没有（或空的）才去读 data/messages.json */
+    async _loadSeed() {
+      const embedded = parseEmbedded(findEmbeddedComment());
+      if (embedded && embedded.length) return embedded;
+      try {
+        const res = await fetch('data/messages.json?_=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) return [];
+        const json = await res.json();
+        const list = Array.isArray(json) ? json : (json && json.messages);
+        return Array.isArray(list) ? list : [];
+      } catch (e) {
+        return [];
+      }
+    },
+
+    _visible(list) {
+      const demoOn = this.cfg.seedDemo !== false;
+      return (list || []).filter((m) => demoOn || !(m && m.demo));
+    },
+
+    /* ── 拉云端 ─────────────────────────── */
     async refresh() {
       const mode = this.cfg.storage.mode;
       let remote = [];
-      this.online = null;
       this.lastError = '';
 
       if (mode === 'supabase' && this._sbReady()) {
@@ -88,7 +200,7 @@
           this.online = true;
         } catch (e) {
           this.online = false;
-          this.lastError = '云端连接失败：' + (e.message || e);
+          this.lastError = '云端没连上：' + (e.message || e);
         }
       } else if (mode === 'github' && this._ghReady()) {
         try {
@@ -97,46 +209,32 @@
           this.online = true;
         } catch (e) {
           this.online = false;
-          this.lastError = '云端连接失败：' + (e.message || e);
+          this.lastError = '云端没连上：' + (e.message || e);
         }
       } else {
-        this.online = mode === 'local' ? null : false;
+        this.online = null;
       }
 
       const local = readLS(LS_POSTS, []);
-      this.messages = this._merge(this._seed || [], local, remote);
+      this.messages = merge(this._visible(this._seed), this._visible(remote), local);
+
+      /* 上次没写进云端的，顺手补一次 */
+      if (this.online) this._flushPending();
       return this.messages;
     },
 
-    _seedFilter(list) {
-      const demoOn = this.cfg.seedDemo !== false;
-      return list.filter((m) => demoOn || !m.demo);
-    },
-
-    _merge(seed, local, remote) {
-      const map = new Map();
-      const put = (m) => {
-        if (!m || !m.id) return;
-        map.set(m.id, Object.assign({}, map.get(m.id) || {}, m));
-      };
-      this._seedFilter(seed).forEach(put);
-      this._seedFilter(local).forEach(put);
-      this._seedFilter(remote).forEach(put);
-      const arr = Array.from(map.values());
-      arr.sort((a, b) => new Date(a.at || 0) - new Date(b.at || 0));
-      return arr;
+    /* 回到前台时轻量刷新（只有云端模式才有意义） */
+    async refreshIfOnline() {
+      if (this.cfg.storage.mode === 'local') return;
+      await this.refresh();
     },
 
     /* ── 读取 ───────────────────────────── */
     all() { return this.messages.slice(); },
 
-    isMine(m) {
-      return m.device === this.deviceId;
-    },
+    isMine(m) { return !!m && m.device === this.deviceId; },
 
-    mine() {
-      return this.messages.filter((m) => this.isMine(m));
-    },
+    mine() { return this.messages.filter((m) => this.isMine(m)); },
 
     used() { return this.mine().length; },
 
@@ -145,48 +243,88 @@
     count() { return this.messages.length; },
 
     people() {
-      const set = new Set(this.messages.map((m) => (m.device || m.name || m.id)));
-      return set.size;
+      return new Set(this.messages.map((m) => m.device || m.name || m.id)).size;
     },
 
-    /* ── 写入 ───────────────────────────── */
-    async add(payload) {
+    /* ── 写一条 ─────────────────────────── */
+    add(payload) {
       if (this.remaining() <= 0) {
-        return { ok: false, error: '每个人最多只能挂 ' + this.cfg.maxPerPerson + ' 个祝福哦' };
+        return Promise.resolve({ ok: false, error: '每个人最多只能挂 ' + this.cfg.maxPerPerson + ' 个祝福哦' });
       }
-      const text = String(payload.text || '').trim();
-      if (!text) return { ok: false, error: '先写点什么再挂上去吧' };
+      const text = clampText(payload && payload.text, this.cfg.maxLen);
+      if (!text) return Promise.resolve({ ok: false, error: '先写点什么再挂上去吧' });
 
-      const msg = {
+      const msg = normalize({
         id: uid(),
-        name: String(payload.name || '匿名').trim().slice(0, 12) || '匿名',
-        avatar: payload.avatar || { kind: 'preset', id: 'santa' },
-        text: text.slice(0, this.cfg.maxLen),
-        question: payload.question || '',
+        name: payload.name,
+        avatar: payload.avatar,
+        text: text,
+        question: payload.question,
         private: !!payload.private,
         at: new Date().toISOString(),
         device: this.deviceId
-      };
+      });
 
-      /* 本机先落盘，再尝试云端 */
       const posts = readLS(LS_POSTS, []);
       posts.push(msg);
       writeLS(LS_POSTS, posts);
-      this.messages = this._merge(this._seed || [], posts, this.messages);
 
-      const mode = this.cfg.storage.mode;
-      if (mode === 'supabase' && this._sbReady()) {
-        try { await this._sbInsert(msg); this.online = true; }
-        catch (e) { this.online = false; msg._pending = true; }
-      } else if (mode === 'github' && this._ghReady()) {
-        try { await this._ghAppend(msg); this.online = true; }
-        catch (e) { this.online = false; msg._pending = true; }
-      }
-
-      return { ok: true, message: msg };
+      this.messages = merge(this._visible(this._seed), posts);
+      return this._pushRemote(msg).then(() => ({ ok: true, message: msg }));
     },
 
-    /* ── 设置 ───────────────────────────── */
+    /* 云端写入失败就排队，等下次 refresh 重试 */
+    async _pushRemote(msg) {
+      const mode = this.cfg.storage.mode;
+      try {
+        if (mode === 'supabase' && this._sbReady()) {
+          await this._sbInsert(msg);
+          this.online = true;
+        } else if (mode === 'github' && this._ghReady()) {
+          await this._ghAppend(msg);
+          this.online = true;
+        } else {
+          return;
+        }
+      } catch (e) {
+        this.online = false;
+        this.lastError = '留言已存在本机，云端写入失败：' + (e.message || e);
+        this._addPending(msg.id);
+      }
+    },
+
+    _pending() { return readLS(LS_PENDING, []); },
+    _addPending(id) {
+      const list = this._pending();
+      if (list.indexOf(id) < 0) { list.push(id); writeLS(LS_PENDING, list); }
+    },
+    _removePending(id) {
+      writeLS(LS_PENDING, this._pending().filter((x) => x !== id));
+    },
+
+    async _flushPending() {
+      const ids = this._pending();
+      if (!ids.length) return;
+      const posts = readLS(LS_POSTS, []);
+      for (const id of ids) {
+        const msg = posts.find((m) => m.id === id);
+        if (!msg) { this._removePending(id); continue; }
+        try {
+          await this._pushRemoteOnce(msg);
+          this._removePending(id);
+        } catch (e) {
+          break;
+        }
+      }
+    },
+
+    async _pushRemoteOnce(msg) {
+      const mode = this.cfg.storage.mode;
+      if (mode === 'supabase' && this._sbReady()) return this._sbInsert(msg);
+      if (mode === 'github' && this._ghReady()) return this._ghAppend(msg);
+    },
+
+    /* ── 设置 / 重置 ───────────────────── */
     saveSettings(patch) {
       this.settings = deepMerge(this.settings || {}, patch);
       writeLS(LS_CFG, this.settings);
@@ -194,20 +332,31 @@
     },
 
     resetMine() {
-      const keep = readLS(LS_POSTS, []).filter((m) => m.device !== this.deviceId);
-      writeLS(LS_POSTS, keep);
-      /* 云端删不掉，但本机当作没挂过 */
+      writeLS(LS_POSTS, readLS(LS_POSTS, []).filter((m) => m.device !== this.deviceId));
       this.messages = this.messages.filter((m) => !this.isMine(m));
+      writeLS(LS_PENDING, []);
+    },
+
+    /* 导出成可以直接覆盖 data/messages.json 的文件 */
+    exportDoc() {
+      return {
+        version: 1,
+        updatedAt: new Date().toISOString(),
+        messages: this.messages.filter((m) => !m.demo)
+      };
     },
 
     /* ── 时间 ───────────────────────────── */
     revealAt() { return new Date(this.cfg.revealAt); },
 
-    isRevealed() { return Date.now() >= this.revealAt().getTime(); },
+    isRevealed() {
+      if (this.cfg.lockUntilReveal === false) return true;   // 默认不等 20:00，直接可见
+      return Date.now() >= this.revealAt().getTime();
+    },
 
     timeLeft() {
       const ms = this.revealAt().getTime() - Date.now();
-      if (ms <= 0) return { done: true, days: 0, hours: 0, minutes: 0 };
+      if (!(ms > 0)) return { done: true, days: 0, hours: 0, minutes: 0 };
       return {
         done: false,
         days: Math.floor(ms / 86400000),
@@ -218,42 +367,41 @@
 
     revealLabel() {
       const d = this.revealAt();
+      if (isNaN(d)) return '';
       const mm = d.getMonth() + 1;
       const dd = d.getDate();
       const hh = String(d.getHours()).padStart(2, '0');
       const mi = String(d.getMinutes()).padStart(2, '0');
-      return (mm === 12 && dd === 24 ? '平安夜 ' : mm + '月' + dd + '日 ') + hh + ':' + mi;
+      const day = (mm === 12 && dd === 24) ? '平安夜 ' : mm + '月' + dd + '日 ';
+      return day + hh + ':' + mi;
     },
 
     /* ══════ Supabase ══════ */
     _sb() { return this.cfg.storage.supabase || {}; },
     _sbReady() { const s = this._sb(); return !!(s.url && s.key); },
+    _sbTable() { return (this._sb().table || 'messages').replace(/[^\w]/g, ''); },
+    _sbBase() { return this._sb().url.replace(/\/+$/, '') + '/rest/v1/' + this._sbTable(); },
     _sbHeaders() {
       const s = this._sb();
       return {
-        'apikey': s.key,
-        'Authorization': 'Bearer ' + s.key,
+        apikey: s.key,
+        Authorization: 'Bearer ' + s.key,
         'Content-Type': 'application/json'
       };
     },
     async _sbList() {
-      const s = this._sb();
-      const url = s.url.replace(/\/$/, '') + '/rest/v1/' + (s.table || 'messages') +
-        '?select=*&order=at.asc&limit=2000';
-      const res = await fetch(url, { headers: this._sbHeaders() });
+      const res = await fetch(this._sbBase() + '?select=*&order=at.asc&limit=2000', {
+        headers: this._sbHeaders(),
+        cache: 'no-store'
+      });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const rows = await res.json();
-      return rows.map((r) => ({
-        id: r.id, name: r.name, avatar: r.avatar, text: r.text,
-        question: r.question, private: !!r.private, at: r.at, device: r.device
-      }));
+      return Array.isArray(rows) ? rows : [];
     },
     async _sbInsert(msg) {
-      const s = this._sb();
-      const url = s.url.replace(/\/$/, '') + '/rest/v1/' + (s.table || 'messages');
-      const res = await fetch(url, {
+      const res = await fetch(this._sbBase(), {
         method: 'POST',
-        headers: Object.assign(this._sbHeaders(), { 'Prefer': 'return=minimal' }),
+        headers: Object.assign(this._sbHeaders(), { Prefer: 'return=minimal' }),
         body: JSON.stringify({
           id: msg.id, name: msg.name, avatar: msg.avatar, text: msg.text,
           question: msg.question, private: msg.private, at: msg.at, device: msg.device
@@ -265,77 +413,79 @@
     /* ══════ GitHub ══════ */
     _gh() { return this.cfg.storage.github || {}; },
     _ghReady() { const g = this._gh(); return !!(g.repo && g.path); },
+    _ghBranch() { return this._gh().branch || 'main'; },
     _ghApi() {
       const g = this._gh();
-      return 'https://api.github.com/repos/' + g.repo + '/contents/' + g.path;
+      return 'https://api.github.com/repos/' + g.repo + '/contents/' + g.path.replace(/^\/+/, '');
+    },
+    _ghHeaders() {
+      const g = this._gh();
+      const h = { Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
+      if (g.token) h.Authorization = 'Bearer ' + g.token;
+      return h;
     },
     async _ghRead() {
       const g = this._gh();
       if (!g.token) {
-        const raw = 'https://raw.githubusercontent.com/' + g.repo + '/' + (g.branch || 'main') +
+        const raw = 'https://raw.githubusercontent.com/' + g.repo + '/' + this._ghBranch() +
           '/' + g.path + '?t=' + Date.now();
         const res = await fetch(raw, { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return await res.json();
       }
-      const res = await fetch(this._ghApi() + '?ref=' + (g.branch || 'main') + '&t=' + Date.now(), {
-        headers: this._ghHeaders()
+      const res = await fetch(this._ghApi() + '?ref=' + this._ghBranch() + '&t=' + Date.now(), {
+        headers: this._ghHeaders(),
+        cache: 'no-store'
       });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const meta = await res.json();
-      const text = decodeB64(meta.content || '');
-      return JSON.parse(text || '{"messages":[]}');
-    },
-    _ghHeaders() {
-      const g = this._gh();
-      return {
-        'Accept': 'application/vnd.github+json',
-        'Authorization': 'Bearer ' + g.token,
-        'Content-Type': 'application/json'
-      };
+      const text = decodeB64(meta.content);
+      try { return JSON.parse(text || '{}'); } catch (e) { return { messages: [] }; }
     },
     async _ghAppend(msg) {
       const g = this._gh();
-      if (!g.token) throw new Error('没有 token，无法写入仓库');
-      const res = await fetch(this._ghApi() + '?ref=' + (g.branch || 'main'), { headers: this._ghHeaders() });
-      let sha = '';
-      let doc = { version: 1, messages: [] };
-      if (res.ok) {
-        const meta = await res.json();
-        sha = meta.sha;
-        try { doc = JSON.parse(decodeB64(meta.content || '') || '{}'); } catch (e) { /* 空文件 */ }
+      if (!g.token) throw new Error('没有 token，无法写回仓库');
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const res = await fetch(this._ghApi() + '?ref=' + this._ghBranch(), {
+          headers: this._ghHeaders(),
+          cache: 'no-store'
+        });
+        let sha = '';
+        let doc = { version: 1, messages: [] };
+        if (res.ok) {
+          const meta = await res.json();
+          sha = meta.sha;
+          try { doc = JSON.parse(decodeB64(meta.content) || '{}'); } catch (e) { doc = {}; }
+        } else if (res.status !== 404) {
+          throw new Error('HTTP ' + res.status);
+        }
+        if (!Array.isArray(doc.messages)) doc.messages = [];
+        if (doc.messages.some((m) => m && m.id === msg.id)) return;
+
+        doc.messages.push({
+          id: msg.id, name: msg.name, avatar: msg.avatar, text: msg.text,
+          question: msg.question, private: msg.private, at: msg.at, device: msg.device
+        });
+
+        const body = {
+          message: '留言：' + msg.name + ' 挂了一个祝福',
+          content: encodeB64(JSON.stringify(doc, null, 2)),
+          branch: this._ghBranch()
+        };
+        if (sha) body.sha = sha;
+
+        const put = await fetch(this._ghApi(), {
+          method: 'PUT',
+          headers: this._ghHeaders(),
+          body: JSON.stringify(body)
+        });
+        if (put.ok) return;
+        if (put.status !== 409) throw new Error('HTTP ' + put.status);   // 409 就重读一次再写
       }
-      if (!doc.messages) doc.messages = [];
-      if (doc.messages.some((m) => m.id === msg.id)) return;
-      doc.messages.push({
-        id: msg.id, name: msg.name, avatar: msg.avatar, text: msg.text,
-        question: msg.question, private: msg.private, at: msg.at, device: msg.device
-      });
-      const body = {
-        message: '留言：' + msg.name + ' 挂了一个祝福',
-        content: encodeB64(JSON.stringify(doc, null, 2)),
-        branch: g.branch || 'main'
-      };
-      if (sha) body.sha = sha;
-      const put = await fetch(this._ghApi(), {
-        method: 'PUT', headers: this._ghHeaders(), body: JSON.stringify(body)
-      });
-      if (!put.ok) throw new Error('HTTP ' + put.status);
+      throw new Error('仓库写入冲突，稍后重试');
     }
   };
-
-  function decodeB64(str) {
-    const clean = str.replace(/\n/g, '');
-    try {
-      return decodeURIComponent(Array.prototype.map.call(atob(clean), (c) =>
-        '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join(''));
-    } catch (e) {
-      return atob(clean);
-    }
-  }
-  function encodeB64(str) {
-    return btoa(unescape(encodeURIComponent(str)));
-  }
 
   window.Store = Store;
 })();
