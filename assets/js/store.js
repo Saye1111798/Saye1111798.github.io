@@ -165,8 +165,9 @@
       this.settings = this._loadSettings();
       this.cfg = deepMerge(window.XMAS_CONFIG, this.settings);
       this._seed = await this._loadSeed();
-      this.messages = merge(this._visible(this._seed), readLS(LS_POSTS, []));
-      this.allMessages = this.messages.slice();
+      this.allMessages = merge(this._visible(this._seed), readLS(LS_POSTS, []));
+      this._rebuildTrees(this.allMessages);
+      this.messages = this._inTree(this.allMessages, this.treeKey());
       await this.refresh();
       return this.messages;
     },
@@ -214,9 +215,26 @@
       return m ? Number(m[1]) : 1;
     },
 
+    /* 树的归属：按留言时间从早到晚排队，每 6 条算一棵。
+       这样老数据、新数据规则一致，满了自动往下一棵溢，不用改数据库。 */
+    _rebuildTrees(list) {
+      const cap = this._treeCap();
+      const sorted = (list || []).slice().sort((a, b) => {
+        const ta = new Date(a.at).getTime() || 0;
+        const tb = new Date(b.at).getTime() || 0;
+        if (ta !== tb) return ta - tb;
+        return String(a.id) < String(b.id) ? -1 : 1;
+      });
+      this._treeMap = new Map();
+      sorted.forEach((m, i) => {
+        this._treeMap.set(m.id, 't' + (Math.floor(i / cap) + 1));
+      });
+      return sorted;
+    },
+
     treeOf(m) {
-      const m2 = String((m && m.id) || '').match(/^(t\d+)_/);
-      return m2 ? m2[1] : 't1';
+      if (!this._treeMap) this._rebuildTrees(this.allMessages || []);
+      return this._treeMap.get(m && m.id) || 't1';
     },
 
     _inTree(list, key) {
@@ -235,6 +253,7 @@
     setTree(key) {
       if (!/^t\d+$/.test(String(key || ''))) return false;
       writeLS(LS_TREE, key);
+      if (!this._treeMap) this._rebuildTrees(this.allMessages || []);
       this.messages = this._inTree(this.allMessages, key);
       return true;
     },
@@ -271,19 +290,14 @@
         }));
     },
 
-    /* 写留言时用哪棵树：优先当前树，满了就顺延到下一个还有空位的 */
+    /* 新留言会被排到哪棵树：按时间排队，总数整除 6 决定，
+       第 7 条进 t2，第 13 条进 t3，以此类推 */
     treeForWrite() {
       const cap = this._treeCap();
-      const infos = this.treesInfo();
+      const total = (this.allMessages || []).length;
+      const target = 't' + (Math.floor(total / cap) + 1);
       const cur = this.treeKey();
-      const curInfo = infos.find((i) => i.id === cur);
-      if (curInfo && !curInfo.full) return { id: cur, moved: false };
-      for (const info of infos) {
-        if (!info.full) return { id: info.id, moved: true };
-      }
-      /* 全都满了：开新的一棵 */
-      const next = 't' + (this._treeNo(infos.length ? infos[infos.length - 1].id : 't0') + 1);
-      return { id: next, moved: true, created: true };
+      return { id: target, moved: target !== cur };
     },
 
     /* ── 拉云端 ─────────────────────────── */
@@ -316,6 +330,7 @@
       const local = readLS(LS_POSTS, []);
       const merged = merge(this._visible(this._seed), this._visible(remote), local);
       this.allMessages = merged;
+      this._rebuildTrees(merged);
       this.messages = this._inTree(merged, this.treeKey());
 
       /* 上次没写进云端的，顺手补一次 */
@@ -334,7 +349,8 @@
 
     isMine(m) { return !!m && m.device === this.deviceId; },
 
-    mine() { return this.messages.filter((m) => this.isMine(m)); },
+    /* 自己挂的条数按全部树算，不然切到别的树就以为没挂过 */
+    mine() { return (this.allMessages || []).filter((m) => this.isMine(m)); },
 
     used() { return this.mine().length; },
 
@@ -354,9 +370,8 @@
       const text = clampText(payload && payload.text, this.cfg.maxLen);
       if (!text) return Promise.resolve({ ok: false, error: '先写点什么再挂上去吧' });
 
-      const target = this.treeForWrite();
       const msg = normalize({
-        id: target.id + '_' + uid(),
+        id: uid(),
         name: payload.name,
         avatar: payload.avatar,
         text: text,
@@ -372,11 +387,14 @@
 
       const merged = merge(this._visible(this._seed), posts);
       this.allMessages = merged;
-      this.messages = this._inTree(merged, this.treeKey());
+      this._rebuildTrees(merged);
+      const landed = this.treeOf(msg);
+      const curBefore = this.treeKey();
+      this.messages = this._inTree(merged, curBefore);
       return this._pushRemote(msg).then(() => ({
         ok: true,
         message: msg,
-        tree: target          // 让界面知道有没有换树
+        tree: { id: landed, moved: landed !== curBefore }
       }));
     },
 
