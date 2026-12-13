@@ -336,8 +336,11 @@
 
     $('#heroEmoji').textContent = emoji;
     $('#ownerOrbEmoji').textContent = emoji;
-    $('#sheetOwner').textContent = emoji;
-    $('#privateEmoji').textContent = emoji;
+    const sheetOwnerEl = $('#sheetOwner');
+    if (sheetOwnerEl) sheetOwnerEl.textContent = emoji;
+    /* 悄悄话勾选项改文案后没有这个元素了，判空避免整个渲染中断 */
+    const privateEmojiEl = $('#privateEmoji');
+    if (privateEmojiEl) privateEmojiEl.textContent = emoji;
     const heroNameEl = $('#heroOwnerName');
     if (heroNameEl) heroNameEl.textContent = name;
     $('#signTitle').textContent = emoji + ' ' + name + '的树';
