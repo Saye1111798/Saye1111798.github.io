@@ -700,14 +700,17 @@
     body += '<div class="peek__name">' + esc(m.name) + (isMe ? ' <span style="font-size:11px;color:#c08a3f">（你）</span>' : '') + '</div>';
     body += '<div class="peek__time">' + fmtTime(m.at) + ' 挂上去的</div>';
 
-    if (m.private && !isMe) {
-      body += '<div class="peek__lock">🔒 这是一条悄悄话，只有树主人看得到</div>';
+    if (m.private && !isAdmin()) {
+      /* 悄悄话：只有树主人（管理员解锁后）能看，连写的人自己也看不到 */
+      body += '<div class="peek__lock">🔒 这是一条悄悄话，只有树主人能看到</div>';
+    } else if (m.private) {
+      body += '<div class="peek__text">' + esc(m.text) + '</div>';
+      body += '<div class="peek__q">🔒 悄悄话 · 只有树主人能看到</div>';
     } else if (!canRead) {
       body += '<div class="peek__lock"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2.4"/><path d="M8.4 10V7.6a3.6 3.6 0 0 1 7.2 0V10"/></svg>'
         + Store.revealLabel() + ' 拆开时才能看到</div>';
     } else {
       body += '<div class="peek__text">' + esc(m.text) + '</div>';
-      if (m.private) body += '<div class="peek__q">🔒 这条只有树主人能看到</div>';
     }
     if (m.question && canRead && !m.private) body += '<div class="peek__q">「' + esc(m.question) + '」</div>';
 
@@ -733,8 +736,11 @@
         const isMe = Store.isMine(m);
         const canRead = revealed || isMe;
         let content;
-        if (m.private && !isMe) {
-          content = '<div class="wall-item__lock">🔒 悄悄话，只有树主人看得到</div>';
+        if (m.private && !isAdmin()) {
+          content = '<div class="wall-item__lock">🔒 悄悄话，只有树主人能看到</div>';
+        } else if (m.private) {
+          content = '<div class="wall-item__text">' + esc(m.text) + '</div>'
+            + '<div class="wall-item__lock">🔒 悄悄话 · 只有树主人能看到</div>';
         } else if (!canRead) {
           content = '<div class="wall-item__lock"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2.4"/><path d="M8.4 10V7.6a3.6 3.6 0 0 1 7.2 0V10"/></svg>'
             + Store.revealLabel() + ' 拆开时才能看到</div>';
