@@ -265,7 +265,8 @@
           name: i.name,
           count: i.count,
           people: i.people.size,
-          full: i.people.size >= cap && !i.people.has(this.deviceId),
+          /* 一棵树 6 个位置：留言条数满了就不再收新的 */
+          full: i.count >= cap,
           mine: i.people.has(this.deviceId)
         }));
     },
