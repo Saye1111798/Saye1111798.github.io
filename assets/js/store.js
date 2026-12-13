@@ -15,7 +15,7 @@
    * 浏览器可能缓存着很旧的 config.js（没有 supabase 地址、没有 version），
    * 那样会连不上云端、名字也读不出来。这里留一份硬编码兜底，
    * config.js 版本对得上才用 config，否则用这份。改地址记得两边一起改。 */
-  const CONFIG_VERSION = 9;
+  const CONFIG_VERSION = 10;
   const FALLBACK_CONFIG = {
     version: CONFIG_VERSION,
     owner: { name: '撒耶', emoji: '🎄' },
@@ -25,7 +25,7 @@
     maxLen: 1000,
     seedDemo: false,
     shareUrl: '',
-    maxPeoplePerTree: 6,
+    maxPeoplePerTree: 10,
     trees: [
       { id: 't1', name: '撒耶的树' },
       { id: 't2', name: '小鹿的树' },

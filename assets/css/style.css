@@ -536,12 +536,12 @@ svg { display: block; }
   background: rgba(18, 12, 14, .78);
   border: .5px solid rgba(255, 255, 255, .24);
   color: #fff8ea;
-  font-size: 11.5px;
+  font-size: 10px;
   font-weight: 600;
-  line-height: 1.45;
-  letter-spacing: .02em;
+  line-height: 1.4;
+  letter-spacing: 0;
   white-space: nowrap;
-  max-width: 96px;
+  max-width: 62px;
   overflow: hidden;
   text-overflow: ellipsis;
   backdrop-filter: blur(4px);
@@ -1421,3 +1421,8 @@ body[data-mode="github"] .cfg-github { display: block; }
 }
 .tree-item__badge.is-mine { background: rgba(255, 196, 120, .45); color: #7a4413; }
 .tree-item__badge.is-full { background: rgba(0, 0, 0, .07); color: #b0a08f; }
+
+/* 一棵树 10 个位置时，最下排 4 个球挨得近，名字标签收窄避免互相盖住 */
+@media (max-width: 430px) {
+  .orn__name { max-width: 56px; font-size: 9.5px; padding: 1px 6px; }
+}
