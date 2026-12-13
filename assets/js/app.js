@@ -338,6 +338,8 @@
     $('#ownerOrbEmoji').textContent = emoji;
     $('#sheetOwner').textContent = emoji;
     $('#privateEmoji').textContent = emoji;
+    const heroNameEl = $('#heroOwnerName');
+    if (heroNameEl) heroNameEl.textContent = name;
     $('#signTitle').textContent = emoji + ' ' + name + '的树';
     $('#signCount').textContent = '收到 ' + Store.count() + ' 个';
     document.title = emoji + ' ' + name + '的圣诞树 · 挂个祝福';
@@ -398,9 +400,10 @@
     const labelEl = $('.hero__cd-label');
     const t = Store.timeLeft();
     const label = Store.revealLabel();
+    const badTime = !t || !isFinite(t.days) || !isFinite(t.hours) || !isFinite(t.minutes);
 
-    /* 默认不锁：打开就能看到全部内容 */
-    if (Store.cfg.lockUntilReveal === false) {
+    /* 时间没配好：别显示「还有 -- 天」，直接说已开放 */
+    if (badTime || Store.cfg.lockUntilReveal === false) {
       labelEl.textContent = '圣诞快乐';
       valEl.innerHTML = '祝福已全部可见 <b>✨</b>';
       return;

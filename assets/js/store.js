@@ -11,6 +11,39 @@
 (function () {
   'use strict';
 
+  /* ── 内置兜底配置 ─────────────────────────
+   * 浏览器可能缓存着很旧的 config.js（没有 supabase 地址、没有 version），
+   * 那样会连不上云端、名字也读不出来。这里留一份硬编码兜底，
+   * config.js 版本对得上才用 config，否则用这份。改地址记得两边一起改。 */
+  const CONFIG_VERSION = 8;
+  const FALLBACK_CONFIG = {
+    version: CONFIG_VERSION,
+    owner: { name: '撒耶', emoji: '🎄' },
+    revealAt: '2026-12-24T20:00:00+08:00',
+    lockUntilReveal: false,
+    maxPerPerson: 3,
+    maxLen: 1000,
+    seedDemo: false,
+    shareUrl: '',
+    maxPeoplePerTree: 6,
+    trees: [
+      { id: 't1', name: '撒耶的树' },
+      { id: 't2', name: '小鹿的树' },
+      { id: 't3', name: '雪夜的树' },
+      { id: 't4', name: '姜饼人的树' },
+      { id: 't5', name: '铃铛的树' }
+    ],
+    storage: {
+      mode: 'supabase',
+      supabase: {
+        url: 'https://sakdqzrvhcobizyyilbi.supabase.co',
+        key: 'sb_publishable_OZpRFlYn2o-wepxgNfuoiw_ebC00AsH',
+        table: 'messages'
+      },
+      github: { repo: 'Saye1111798/Saye1111798.github.io', path: 'data/messages.json', branch: 'main', token: '' }
+    }
+  };
+
   const LS_POSTS = 'xmas-tree:posts:v1';
   const LS_CFG = 'xmas-tree:settings:v1';
   const LS_DEV = 'xmas-tree:device:v1';
@@ -162,8 +195,12 @@
 
     /* ── 启动 ───────────────────────────── */
     async init() {
+      const ext = window.XMAS_CONFIG || {};
+      /* config.js 版本对得上就用它，否则（很可能被旧缓存）用内置兜底 */
+      const base = Number(ext.version) === CONFIG_VERSION ? ext : FALLBACK_CONFIG;
+      this._baseCfg = base;
       this.settings = this._loadSettings();
-      this.cfg = deepMerge(window.XMAS_CONFIG, this.settings);
+      this.cfg = deepMerge(base, this.settings);
       this._seed = await this._loadSeed();
       this.allMessages = merge(this._visible(this._seed), readLS(LS_POSTS, []));
       this._rebuildTrees(this.allMessages);
@@ -196,8 +233,8 @@
      * 一棵树最多 maxPeoplePerTree 个人；满了自动排到下一棵。
      * 树号写在留言 id 前缀里（t1_xxx），不用改数据库表结构。 */
     _treeCap() {
-      const n = Number((this.cfg && this.cfg.maxPeoplePerTree) || 10);
-      return n > 0 ? n : 10;
+      const n = Number((this.cfg && this.cfg.maxPeoplePerTree) || 6);
+      return n > 0 ? n : 6;
     },
 
     _treeList() {
@@ -453,21 +490,31 @@
 
     /* 读本机设置；版本对不上就整块作废（旧存档会盖住新配置，导致别人看不到云端留言） */
     _loadSettings() {
-      const cfgVer = window.XMAS_CONFIG && window.XMAS_CONFIG.version;
       const saved = readLS(LS_CFG, null);
       if (!saved || typeof saved !== 'object') return {};
-      if (saved.__ver !== cfgVer) {
+      /* 版本必须严格相等：旧存档（可能是 undefined）一律作废，
+         否则它会把 mode:local 和空的 supabase 地址盖到新配置上 */
+      if (Number(saved.__ver) !== CONFIG_VERSION) {
         try { localStorage.removeItem(LS_CFG); } catch (e) { /* 忽略 */ }
         return {};
       }
-      /* 树主人只有管理员能覆盖；普通访客的旧存档不能改别人的树名 */
-      if (!saved.__admin) delete saved.owner;
-      return saved;
+      const keep = {};
+      ['revealAt', 'seedDemo', 'maxPerPerson', 'maxLen', 'lockUntilReveal', 'shareUrl']
+        .forEach((k) => { if (saved[k] !== undefined) keep[k] = saved[k]; });
+      /* 树主人只有管理员能改 */
+      if (saved.__admin && saved.owner) keep.owner = saved.owner;
+      /* 存储只接受「supabase 且有完整 url+key」的存档，其余一律以配置为准 */
+      const st = saved.storage || {};
+      const sb = st.supabase || {};
+      if (st.mode === 'supabase' && sb.url && sb.key) {
+        keep.storage = { mode: 'supabase', supabase: { url: sb.url, key: sb.key, table: sb.table || 'messages' } };
+      }
+      return keep;
     },
 
     saveSettings(patch) {
       this.settings = deepMerge(this.settings || {}, patch);
-      this.settings.__ver = window.XMAS_CONFIG && window.XMAS_CONFIG.version;
+      this.settings.__ver = CONFIG_VERSION;
       writeLS(LS_CFG, this.settings);
       this.cfg = deepMerge(window.XMAS_CONFIG, this.settings);
     },
