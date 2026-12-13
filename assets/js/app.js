@@ -270,59 +270,31 @@
     };
   }
 
-  /* ══════════════ 树上的头像挂饰 ══════════════ */
-  /* 每一排的纵向位置 / 横向位置（% of 树容器）/ 头像大小 */
+  /* ══════════════ 树上的头像挂饰 ══════════════
+   * 一棵树就 6 个位置，按圣诞树的三角形排：1 / 2 / 3。
+   * 位置固定，来一个人就占一个坑，名字才看得清是谁。 */
   const ORN_ROWS = [
-    { y: 30, xs: [50],                         sz: 36 },
-    { y: 40, xs: [37, 50, 63],                 sz: 36 },
-    { y: 51, xs: [33, 44, 55, 66],             sz: 37 },
-    { y: 62, xs: [31, 42, 53, 64],             sz: 38 },
-    { y: 73, xs: [35, 45, 55, 65],             sz: 39 },
-    { y: 83, xs: [23, 36, 50, 64, 77],         sz: 40 }
+    { y: 32, xs: [50],           sz: 44 },   /* 树尖 1 个 */
+    { y: 46, xs: [37, 63],       sz: 46 },   /* 第 2 排 2 个 */
+    { y: 61, xs: [27, 50, 73],   sz: 48 }    /* 第 3 排 3 个 */
   ];
   const SLOTS = ORN_ROWS.reduce((acc, row) => acc.concat(
     row.xs.map((x) => ({ x: x, y: row.y, sz: row.sz }))
   ), []);
 
-  /* 按「下面多、上面少」把 N 个挂饰铺开，并且左右交错，避免排成一条竖线 */
-  const ROW_BIAS = [1, 0, 2, 3, 1, 4];
+  /* 6 个位置按「先树尖、再左右、再下排」的顺序依次占位 */
+  const SLOT_ORDER = SLOTS.map((s) => s);
+
   function slotsFor(n) {
-    const counts = ORN_ROWS.map(() => 0);
-    const weights = [1, 1, 1, 1.15, 1.2, 1.25];
-    for (let i = 0; i < n; i++) {
-      let best = -1;
-      let bestScore = Infinity;
-      for (let r = 0; r < ORN_ROWS.length; r++) {
-        if (counts[r] >= ORN_ROWS[r].xs.length) continue;
-        const score = (counts[r] + 1) / weights[r];
-        if (score < bestScore) { bestScore = score; best = r; }
-      }
-      if (best < 0) break;
-      counts[best]++;
-    }
-    const out = [];
-    ORN_ROWS.forEach((row, r) => {
-      const c = counts[r];
-      const len = row.xs.length;
-      if (!c) return;
-      for (let j = 0; j < c; j++) {
-        const idx = c === 1
-          ? (ROW_BIAS[r] % len)
-          : Math.round(j * (len - 1) / (c - 1));
-        out.push({ x: row.xs[idx], y: row.y, sz: row.sz });
-      }
-    });
-    return out;
+    return SLOT_ORDER.slice(0, Math.max(0, Math.min(n, SLOT_ORDER.length)));
   }
 
   function renderOrnaments() {
     const wrap = $('#ornaments');
     if (!wrap) return;
     const all = Store.all();
-    /* 别人的在上面，自己的压在最下面一排，像挂上去的最后一个 */
-    const others = all.filter((m) => !Store.isMine(m));
-    const mine = all.filter((m) => Store.isMine(m));
-    const ordered = others.concat(mine);
+    /* 按「挂上去的先后」排队，先来先占坑，位置固定不乱跳 */
+    const ordered = all.slice().sort((a, b) => new Date(a.at) - new Date(b.at));
     const shown = ordered.slice(0, SLOTS.length);
     const slots = slotsFor(shown.length);
     const rest = ordered.length - shown.length;
@@ -337,7 +309,7 @@
         + '<span class="orn__avatar" style="background:' + avatarBg(m.avatar) + '">' + avatarInner(m.avatar) + '</span>'
         + '<span class="orn__halo"></span>'
         + '</span>'
-        + '<span class="orn__name">' + esc(m.name) + '</span>'
+        + '<span class="orn__name">' + esc((m.name || '').trim() || '匿名') + '</span>'
         + '</button>';
     }).join('');
 
@@ -403,7 +375,7 @@
         '<span class="tree-item__emoji">' + emoji + '</span>' +
         '<span class="tree-item__main">' +
           '<span class="tree-item__name">' + info.name + '</span>' +
-          '<span class="tree-item__meta">' + info.people + '/' + cap + ' 人 · ' + info.count + ' 条祝福</span>' +
+          '<span class="tree-item__meta">' + info.count + '/' + cap + ' 条祝福 · ' + info.people + ' 人留言</span>' +
         '</span>' +
         '<span class="tree-item__badge ' + badgeCls + '">' + badge + '</span>';
       b.addEventListener('click', () => {
