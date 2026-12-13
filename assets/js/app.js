@@ -1090,6 +1090,9 @@
     initSnow();
     bind();
 
+    /* 只要云端同步拿到新数据，就重画一次，避免停在空白树上 */
+    Store.onSync = () => { try { renderAll(); } catch (e) { /* 忽略 */ } };
+
     try {
       await Store.init();
     } catch (e) {
@@ -1097,6 +1100,18 @@
     }
 
     renderAll();
+
+    /* 网络抖一下就空树太难受：失败后自动重试两次 */
+    let tries = 0;
+    const retry = async () => {
+      if (Store.online !== false || tries >= 2) return;
+      tries++;
+      await new Promise((r) => setTimeout(r, 1500));
+      try { await Store.refresh(); } catch (e) { /* 忽略 */ }
+      renderAll();
+      retry();
+    };
+    retry();
     const me = readMe();
     if (me.name) $('#nameInput').value = me.name;
     if (me.avatar) state.avatar = me.avatar;

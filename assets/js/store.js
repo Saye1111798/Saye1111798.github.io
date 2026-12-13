@@ -15,7 +15,7 @@
    * 浏览器可能缓存着很旧的 config.js（没有 supabase 地址、没有 version），
    * 那样会连不上云端、名字也读不出来。这里留一份硬编码兜底，
    * config.js 版本对得上才用 config，否则用这份。改地址记得两边一起改。 */
-  const CONFIG_VERSION = 8;
+  const CONFIG_VERSION = 9;
   const FALLBACK_CONFIG = {
     version: CONFIG_VERSION,
     owner: { name: '撒耶', emoji: '🎄' },
@@ -49,6 +49,7 @@
   const LS_DEV = 'xmas-tree:device:v1';
   const LS_PENDING = 'xmas-tree:pending:v1';
   const LS_TREE = 'xmas-tree:tree:v1';
+  const LS_CACHE = 'xmas-tree:cache:v1';
 
   /* ── 小工具 ─────────────────────────────── */
   const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -202,7 +203,9 @@
       this.settings = this._loadSettings();
       this.cfg = deepMerge(base, this.settings);
       this._seed = await this._loadSeed();
-      this.allMessages = merge(this._visible(this._seed), readLS(LS_POSTS, []));
+      /* 先用上次成功同步的缓存渲染，避免网络慢时树上是空的 */
+      const cache = readLS(LS_CACHE, []);
+      this.allMessages = merge(this._visible(this._seed), Array.isArray(cache) ? cache : [], readLS(LS_POSTS, []));
       this._rebuildTrees(this.allMessages);
       this.messages = this._inTree(this.allMessages, this.treeKey());
       await this.refresh();
@@ -369,6 +372,11 @@
       this.allMessages = merged;
       this._rebuildTrees(merged);
       this.messages = this._inTree(merged, this.treeKey());
+      if (this.online && remote.length) writeLS(LS_CACHE, merged);
+      /* 数据到了就通知界面重画（App 会挂这个回调） */
+      if (typeof this.onSync === 'function') {
+        try { this.onSync(); } catch (e) { /* 忽略 */ }
+      }
 
       /* 上次没写进云端的，顺手补一次 */
       if (this.online) this._flushPending();
